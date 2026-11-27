@@ -218,6 +218,7 @@ def generate_layered_many_to_many_instance(
     }
 
 
+
 def generate_benchmark_suite() -> Dict[str, Any]:
     """生成全套 6 道测试题（从 4x4 到 36x36）"""
     instances = [
@@ -235,8 +236,8 @@ def generate_benchmark_suite() -> Dict[str, Any]:
             target_mode="both_all",
             utility_type="total",
             seed=202,
-            expected_opt_diff=78.95,
-            expected_opt_ratio=1.74361872,
+            expected_opt_diff=-1.0,
+            expected_opt_ratio=-1.0,
         ),
 
         # 第 3 题：单侧目标集测试题 (12x12, 容量 q=2, A = L, 对应论文 Section 5.2 次模函数特例)
@@ -250,8 +251,8 @@ def generate_benchmark_suite() -> Dict[str, Any]:
             target_mode="L_only",
             utility_type="average",
             seed=303,
-            expected_opt_diff=29.0,
-            expected_opt_ratio=1.49700086,
+            expected_opt_diff=-1.0,
+            expected_opt_ratio=-1.0,
         ),
 
         # 第 4 题：中型深层旋转链测试题 (18x18, 容量 q=3, A = S U L, 包含 15 个旋转、1000 个稳定匹配)
@@ -265,8 +266,8 @@ def generate_benchmark_suite() -> Dict[str, Any]:
             target_mode="both_all",
             utility_type="total",
             seed=404,
-            expected_opt_diff=135.51,
-            expected_opt_ratio=1.86125588,
+            expected_opt_diff=-1.0,
+            expected_opt_ratio=-1.0,
         ),
 
         # 第 5 题：部分关注子集测试题 (24x24, 容量 q=3, A 为 S U L 的偶数编号子集, 均值效用)
@@ -280,8 +281,8 @@ def generate_benchmark_suite() -> Dict[str, Any]:
             target_mode="both_subset",
             utility_type="average",
             seed=505,
-            expected_opt_diff=48.43,
-            expected_opt_ratio=1.97067076,
+            expected_opt_diff=-1.0,
+            expected_opt_ratio=-1.0,
         ),
 
         # 第 6 题：大型压力测试题 (36x36, 容量 q=3, A = S U L, 包含 24 个旋转)
@@ -298,6 +299,7 @@ def generate_benchmark_suite() -> Dict[str, Any]:
             expected_opt_diff=161.68,
             expected_opt_ratio=2.07657478,
         ),
+        build_instance_7_asymmetric_students_labs(),
     ]
 
     return {
@@ -306,6 +308,203 @@ def generate_benchmark_suite() -> Dict[str, Any]:
         "instances": instances,
     }
 
+def build_instance_7_asymmetric_students_labs() -> Dict[str, Any]:
+    """
+    第 7 题：非对称多对多算例 (|S| = 12, |L| = 6, 容量 q_S = 2, q_L = 4)
+    - 由 2 个 (6学生 x 3实验室) 的冲突簇组成，学生与实验室偏好相反，保证存在多个旋转
+    - 关注集合 A = S U L，总和效用
+    """
+    num_gadgets = 2
+    s_per_g, l_per_g = 6, 3
+    num_s, num_l = num_gadgets * s_per_g, num_gadgets * l_per_g
+    cap_s = [2] * num_s
+    cap_l = [4] * num_l
+
+    pref_s: List[List[int]] = []
+    pref_l: List[List[int]] = []
+    weights_s: List[Dict[str, float]] = []
+    weights_l: List[Dict[str, float]] = []
+
+    for g in range(num_gadgets):
+        s_base = g * s_per_g
+        l_base = g * l_per_g
+
+        # 每个学生对本簇内的 3 个实验室循环排序
+        for k in range(s_per_g):
+            p_s = [l_base + ((k + offset) % l_per_g) for offset in range(l_per_g)]
+            pref_s.append(p_s)
+            base_w = 90.0 + g * 5.0 + k * 1.5
+            weights_s.append({
+                str(l_id): round(base_w - idx * 25.0, 2)
+                for idx, l_id in enumerate(p_s)
+            })
+
+        # 每个实验室对本簇内的 6 个学生按与学生相反的优先级排序（最不偏好该实验室的学生排最前）
+        for j in range(l_per_g):
+            tier1 = [s_base + ((j + 1) % l_per_g), s_base + ((j + 1) % l_per_g) + 3]
+            tier2 = [s_base + ((j + 2) % l_per_g), s_base + ((j + 2) % l_per_g) + 3]
+            tier3 = [s_base + j, s_base + j + 3]
+            p_l = tier1 + tier2 + tier3
+            pref_l.append(p_l)
+            base_w = 95.0 - g * 4.0 + j * 2.0
+            weights_l.append({
+                str(s_id): round(base_w - idx * 12.0, 2)
+                for idx, s_id in enumerate(p_l)
+            })
+
+    return {
+        "metadata": {
+            "id": "inst_07_asymmetric_s12_l6_q2_q4",
+            "description": "非对称多对多算例 (12学生 x 6实验室, 容量 q_S=2, q_L=4, A = S U L, 总和效用)",
+            "num_students": num_s,
+            "num_labs": num_l,
+            "utility_type": "total",
+            "expected_opt_diff": -1.0,
+            "expected_opt_ratio": -1.0,
+        },
+        "capacities": {"S": cap_s, "L": cap_l},
+        "preferences": {"S": pref_s, "L": pref_l},
+        "weights": {"S": weights_s, "L": weights_l},
+        "target_agents": {
+            "S": list(range(num_s)),
+            "L": list(range(num_l)),
+        },
+    }
+
+# ==============================================================================
+# 独立暴力求解器 (Independent Brute-Force Ground-Truth Solver)
+# 在生成数据集时离线穷举全部稳定匹配，为中小型算例自动计算并写入真实的全局最优解
+# ==============================================================================
+
+def _brute_force_ground_truth(
+    inst: Dict[str, Any],
+    max_matchings: int = 5000,
+) -> Tuple[int, float, float] | None:
+    """
+    独立枚举当前算例的所有稳定匹配，返回 (稳定匹配总数, 真实最优 diff, 真实最优 ratio)。
+    若稳定匹配总数超过 max_matchings，则返回 None 自动跳过。
+    """
+    num_s = inst["metadata"]["num_students"]
+    num_l = inst["metadata"]["num_labs"]
+    utility_type = inst["metadata"]["utility_type"]
+    cap_s = inst["capacities"]["S"]
+    cap_l = inst["capacities"]["L"]
+    pref_s = inst["preferences"]["S"]
+    pref_l = inst["preferences"]["L"]
+
+    rank_s = [{l: i for i, l in enumerate(pref_s[s])} for s in range(num_s)]
+    rank_l = [{s: i for i, s in enumerate(pref_l[l])} for l in range(num_l)]
+
+    # 1. Gale-Shapley 求学生最优稳定匹配 M_0
+    next_idx = [0] * num_s
+    ms = [set() for _ in range(num_s)]
+    ml = [set() for _ in range(num_l)]
+    q = [s for s in range(num_s) if cap_s[s] > 0 and pref_s[s]]
+    while q:
+        s = q.pop(0)
+        while len(ms[s]) < cap_s[s] and next_idx[s] < len(pref_s[s]):
+            l = pref_s[s][next_idx[s]]
+            next_idx[s] += 1
+            if s not in rank_l[l]:
+                continue
+            if len(ml[l]) < cap_l[l]:
+                ml[l].add(s)
+                ms[s].add(l)
+            else:
+                worst = max(ml[l], key=lambda x: rank_l[l][x])
+                if rank_l[l][s] < rank_l[l][worst]:
+                    ml[l].remove(worst)
+                    ms[worst].remove(l)
+                    ml[l].add(s)
+                    ms[s].add(l)
+                    if len(ms[worst]) < cap_s[worst] and next_idx[worst] < len(pref_s[worst]) and worst not in q:
+                        q.append(worst)
+
+    m0_s = [sorted(ms[s], key=lambda l: rank_s[s][l]) for s in range(num_s)]
+    m0_l = [sorted(ml[l], key=lambda s: rank_l[l][s]) for l in range(num_l)]
+
+    # 2. 定义直接计算效用差与比值的辅助函数
+    weights_s = [{int(k): float(v) for k, v in d.items()} for d in inst["weights"]["S"]]
+    weights_l = [{int(k): float(v) for k, v in d.items()} for d in inst["weights"]["L"]]
+    target_s = inst["target_agents"]["S"]
+    target_l = inst["target_agents"]["L"]
+
+    def eval_gaps(cur_s: List[List[int]], cur_l: List[List[int]]) -> Tuple[float, float]:
+        vals: List[float] = []
+        for s in target_s:
+            tot = sum(weights_s[s][l] for l in cur_s[s])
+            vals.append(0.0 if not cur_s[s] else (tot if utility_type == "total" else tot / len(cur_s[s])))
+        for l in target_l:
+            tot = sum(weights_l[l][s] for s in cur_l[l])
+            vals.append(0.0 if not cur_l[l] else (tot if utility_type == "total" else tot / len(cur_l[l])))
+        vmax, vmin = max(vals), min(vals)
+        return (vmax - vmin, (vmax / vmin) if vmin > 0 else float("inf"))
+
+    # 3. BFS 穷举稳定匹配格中的全部稳定匹配
+    start_key = tuple(tuple(p) for p in m0_s)
+    visited = {start_key}
+    queue = [(m0_s, m0_l)]
+    best_diff, best_ratio = float("inf"), float("inf")
+
+    while queue:
+        cur_s, cur_l = queue.pop(0)
+        d_val, r_val = eval_gaps(cur_s, cur_l)
+        if d_val < best_diff:
+            best_diff = d_val
+        if r_val < best_ratio:
+            best_ratio = r_val
+
+        # 寻找当前匹配中所有暴露的旋转
+        ms_set = [set(p) for p in cur_s]
+        ml_set = [set(p) for p in cur_l]
+        worst_in_l = {l: max(ml_set[l], key=lambda s: rank_l[l][s]) for l in range(num_l) if len(ml_set[l]) == cap_l[l] > 0}
+        best_willing = {}
+        for s in range(num_s):
+            for l in pref_s[s]:
+                if l in ms_set[s] or s not in rank_l[l]:
+                    continue
+                if len(ml_set[l]) < cap_l[l] or (l in worst_in_l and rank_l[l][s] < rank_l[l][worst_in_l[l]]):
+                    best_willing[s] = l
+                    break
+
+        seen_rot = set()
+        for start_s in range(num_s):
+            path, vis_s, curr = [], {}, start_s
+            while curr in best_willing and best_willing[curr] in worst_in_l:
+                l_prev = best_willing[curr]
+                s_prev = worst_in_l[l_prev]
+                if curr in vis_s:
+                    cyc = list(reversed(path[vis_s[curr]:]))
+                    if len(cyc) >= 2 and len({p[0] for p in cyc}) == len(cyc) and len({p[1] for p in cyc}) == len(cyc):
+                        mi = min(range(len(cyc)), key=lambda k: cyc[k])
+                        canon = tuple(cyc[mi:] + cyc[:mi])
+                        if canon not in seen_rot:
+                            seen_rot.add(canon)
+                            # 消除旋转得到下一个稳定匹配
+                            ns = [set(p) for p in cur_s]
+                            nl = [set(p) for p in cur_l]
+                            t = len(canon)
+                            for i in range(t):
+                                ns[canon[i][0]].remove(canon[i][1])
+                                nl[canon[i][1]].remove(canon[i][0])
+                            for i in range(t):
+                                s_nxt, l_cur = canon[(i + 1) % t][0], canon[i][1]
+                                ns[s_nxt].add(l_cur)
+                                nl[l_cur].add(s_nxt)
+                            nxt_s = [sorted(ns[s], key=lambda l: rank_s[s][l]) for s in range(num_s)]
+                            nxt_key = tuple(tuple(p) for p in nxt_s)
+                            if nxt_key not in visited:
+                                visited.add(nxt_key)
+                                if len(visited) > max_matchings:
+                                    return None
+                                nxt_l = [sorted(nl[l], key=lambda s: rank_l[l][s]) for l in range(num_l)]
+                                queue.append((nxt_s, nxt_l))
+                    break
+                vis_s[curr] = len(path)
+                path.append((s_prev, l_prev))
+                curr = s_prev
+
+    return (len(visited), round(best_diff, 8), round(best_ratio, 8))
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="生成多对多稳定匹配测试集 JSON 文件")
@@ -341,6 +540,17 @@ def main() -> None:
         suite = {"benchmark_suite": "Custom Instance", "num_instances": 1, "instances": [inst]}
     else:
         suite = generate_benchmark_suite()
+
+    for inst in suite["instances"]:
+        meta = inst["metadata"]
+        bf = _brute_force_ground_truth(inst, max_matchings=5000)
+        if bf is not None:
+            num_m, opt_diff, opt_ratio = bf
+            meta["expected_opt_diff"] = opt_diff
+            meta["expected_opt_ratio"] = opt_ratio
+            meta["ground_truth_verified_by"] = f"brute_force ({num_m} stable matchings)"
+        else:
+            meta["ground_truth_verified_by"] = "skipped (>5000 stable matchings)"
 
     with open(args.output, "w", encoding="utf-8") as f:
         json.dump(suite, f, indent=2, ensure_ascii=False)

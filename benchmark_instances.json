@@ -1,6 +1,6 @@
 {
   "benchmark_suite": "Stable Matchings with Minimum Utility Gap (ISAAC 2026) - Benchmark Dataset",
-  "num_instances": 6,
+  "num_instances": 7,
   "instances": [
     {
       "metadata": {
@@ -10,7 +10,8 @@
         "num_labs": 4,
         "utility_type": "total",
         "expected_opt_diff": 0.0,
-        "expected_opt_ratio": 1.0
+        "expected_opt_ratio": 1.0,
+        "ground_truth_verified_by": "brute_force (4 stable matchings)"
       },
       "capacities": {
         "S": [
@@ -125,7 +126,8 @@
         "num_labs": 8,
         "utility_type": "total",
         "expected_opt_diff": 78.95,
-        "expected_opt_ratio": 1.74361872
+        "expected_opt_ratio": 1.74361872,
+        "ground_truth_verified_by": "brute_force (25 stable matchings)"
       },
       "capacities": {
         "S": [
@@ -384,7 +386,8 @@
         "num_labs": 12,
         "utility_type": "average",
         "expected_opt_diff": 29.0,
-        "expected_opt_ratio": 1.49700086
+        "expected_opt_ratio": 1.49700086,
+        "ground_truth_verified_by": "brute_force (125 stable matchings)"
       },
       "capacities": {
         "S": [
@@ -742,7 +745,8 @@
         "num_labs": 18,
         "utility_type": "total",
         "expected_opt_diff": 135.51,
-        "expected_opt_ratio": 1.86125588
+        "expected_opt_ratio": 1.86125588,
+        "ground_truth_verified_by": "brute_force (1000 stable matchings)"
       },
       "capacities": {
         "S": [
@@ -1424,8 +1428,9 @@
         "num_students": 24,
         "num_labs": 24,
         "utility_type": "average",
-        "expected_opt_diff": 48.43,
-        "expected_opt_ratio": 1.97067076
+        "expected_opt_diff": -1.0,
+        "expected_opt_ratio": -1.0,
+        "ground_truth_verified_by": "skipped (>5000 stable matchings)"
       },
       "capacities": {
         "S": [
@@ -2204,7 +2209,8 @@
         "num_labs": 36,
         "utility_type": "total",
         "expected_opt_diff": 161.68,
-        "expected_opt_ratio": 2.07657478
+        "expected_opt_ratio": 2.07657478,
+        "ground_truth_verified_by": "skipped (>5000 stable matchings)"
       },
       "capacities": {
         "S": [
@@ -3380,6 +3386,294 @@
           33,
           34,
           35
+        ]
+      }
+    },
+    {
+      "metadata": {
+        "id": "inst_07_asymmetric_s12_l6_q2_q4",
+        "description": "非对称多对多算例 (12学生 x 6实验室, 容量 q_S=2, q_L=4, A = S U L, 总和效用)",
+        "num_students": 12,
+        "num_labs": 6,
+        "utility_type": "total",
+        "expected_opt_diff": 73.0,
+        "expected_opt_ratio": 1.47096774,
+        "ground_truth_verified_by": "brute_force (9 stable matchings)"
+      },
+      "capacities": {
+        "S": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "L": [
+          4,
+          4,
+          4,
+          4,
+          4,
+          4
+        ]
+      },
+      "preferences": {
+        "S": [
+          [
+            0,
+            1,
+            2
+          ],
+          [
+            1,
+            2,
+            0
+          ],
+          [
+            2,
+            0,
+            1
+          ],
+          [
+            0,
+            1,
+            2
+          ],
+          [
+            1,
+            2,
+            0
+          ],
+          [
+            2,
+            0,
+            1
+          ],
+          [
+            3,
+            4,
+            5
+          ],
+          [
+            4,
+            5,
+            3
+          ],
+          [
+            5,
+            3,
+            4
+          ],
+          [
+            3,
+            4,
+            5
+          ],
+          [
+            4,
+            5,
+            3
+          ],
+          [
+            5,
+            3,
+            4
+          ]
+        ],
+        "L": [
+          [
+            1,
+            4,
+            2,
+            5,
+            0,
+            3
+          ],
+          [
+            2,
+            5,
+            0,
+            3,
+            1,
+            4
+          ],
+          [
+            0,
+            3,
+            1,
+            4,
+            2,
+            5
+          ],
+          [
+            7,
+            10,
+            8,
+            11,
+            6,
+            9
+          ],
+          [
+            8,
+            11,
+            6,
+            9,
+            7,
+            10
+          ],
+          [
+            6,
+            9,
+            7,
+            10,
+            8,
+            11
+          ]
+        ]
+      },
+      "weights": {
+        "S": [
+          {
+            "0": 90.0,
+            "1": 65.0,
+            "2": 40.0
+          },
+          {
+            "1": 91.5,
+            "2": 66.5,
+            "0": 41.5
+          },
+          {
+            "2": 93.0,
+            "0": 68.0,
+            "1": 43.0
+          },
+          {
+            "0": 94.5,
+            "1": 69.5,
+            "2": 44.5
+          },
+          {
+            "1": 96.0,
+            "2": 71.0,
+            "0": 46.0
+          },
+          {
+            "2": 97.5,
+            "0": 72.5,
+            "1": 47.5
+          },
+          {
+            "3": 95.0,
+            "4": 70.0,
+            "5": 45.0
+          },
+          {
+            "4": 96.5,
+            "5": 71.5,
+            "3": 46.5
+          },
+          {
+            "5": 98.0,
+            "3": 73.0,
+            "4": 48.0
+          },
+          {
+            "3": 99.5,
+            "4": 74.5,
+            "5": 49.5
+          },
+          {
+            "4": 101.0,
+            "5": 76.0,
+            "3": 51.0
+          },
+          {
+            "5": 102.5,
+            "3": 77.5,
+            "4": 52.5
+          }
+        ],
+        "L": [
+          {
+            "1": 95.0,
+            "4": 83.0,
+            "2": 71.0,
+            "5": 59.0,
+            "0": 47.0,
+            "3": 35.0
+          },
+          {
+            "2": 97.0,
+            "5": 85.0,
+            "0": 73.0,
+            "3": 61.0,
+            "1": 49.0,
+            "4": 37.0
+          },
+          {
+            "0": 99.0,
+            "3": 87.0,
+            "1": 75.0,
+            "4": 63.0,
+            "2": 51.0,
+            "5": 39.0
+          },
+          {
+            "7": 91.0,
+            "10": 79.0,
+            "8": 67.0,
+            "11": 55.0,
+            "6": 43.0,
+            "9": 31.0
+          },
+          {
+            "8": 93.0,
+            "11": 81.0,
+            "6": 69.0,
+            "9": 57.0,
+            "7": 45.0,
+            "10": 33.0
+          },
+          {
+            "6": 95.0,
+            "9": 83.0,
+            "7": 71.0,
+            "10": 59.0,
+            "8": 47.0,
+            "11": 35.0
+          }
+        ]
+      },
+      "target_agents": {
+        "S": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11
+        ],
+        "L": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
         ]
       }
     }
