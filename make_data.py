@@ -1,0 +1,355 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+================================================================================
+make_data.py — 纯粹的数据集生成脚本 (Pure Dataset Generator)
+================================================================================
+功能说明 (What this file does):
+  这个文件【只负责“出题”】，不包含论文的求解算法。
+  它会生成 6 道不同规模、不同特点的“多对多稳定匹配 (Many-to-Many Stable Matching)”测试题，
+  并把这些题目保存成 `benchmark_instances.json` 文件，供 `paper_algorithm.py` 读取和求解。
+
+如何运行 (How to run in VS Code):
+  1. 直接点击 VS Code 右上角的 ▷ (Run Python File) 按钮；或者
+  2. 在终端运行: python3 make_data.py
+  运行后会在同一个文件夹下生成 `benchmark_instances.json`。
+================================================================================
+"""
+
+from __future__ import annotations
+import argparse
+import json
+import random
+from typing import Dict, List, Tuple, Any
+
+
+def build_instance_1_paper_example_20() -> Dict[str, Any]:
+    """
+    第 1 题：完全复刻论文第 17 页 (Page 49:17) Appendix A 的 Example 20
+    - 规模：4 个学生 (s0..s3)，4 个实验室 (l0..l3)，容量 q 全为 1
+    - 特点：由两个 2x2 的小构件组成，关注集合 A = S U L（所有人）
+    - 已知理论最优解：最小差值 (diff) = 0.0，最小比值 (ratio) = 1.0
+    """
+    return {
+        "metadata": {
+            "id": "inst_01_paper_example20_exact",
+            "description": "论文 Page 49:17 Example 20 原题 (4x4, 两个 2x2 旋转构件, A = S U L)",
+            "num_students": 4,
+            "num_labs": 4,
+            "utility_type": "total",  # 效用函数类型: total 表示求和
+            "expected_opt_diff": 0.0,
+            "expected_opt_ratio": 1.0,
+        },
+        # 每个人的容量 q_a (Section 2, Page 49:4)
+        "capacities": {
+            "S": [1, 1, 1, 1],
+            "L": [1, 1, 1, 1],
+        },
+        # 严格偏好列表 \succ_a (按最喜欢到最不喜欢排列的对方编号)
+        "preferences": {
+            "S": [
+                [0, 1],  # s0 (即论文中的 s_1): l_1 > l'_1
+                [1, 0],  # s1 (即论文中的 s'_1): l'_1 > l_1
+                [2, 3],  # s2 (即论文中的 s_2): l_2 > l'_2
+                [3, 2],  # s3 (即论文中的 s'_2): l'_2 > l_2
+            ],
+            "L": [
+                [1, 0],  # l0 (即论文中的 l_1): s'_1 > s_1
+                [0, 1],  # l1 (即论文中的 l'_1): s_1 > s'_1
+                [3, 2],  # l2 (即论文中的 l_2): s'_2 > s_2
+                [2, 3],  # l3 (即论文中的 l'_2): s_2 > s'_2
+            ],
+        },
+        # 满足论文 Page 49:4 条件 (*) 的边权 w_a(x) > 0 (越喜欢的对象权重越高)
+        # 对应论文 Page 49:17 公式 (5)-(8)
+        "weights": {
+            "S": [
+                {"0": 30.0, "1": 20.0},
+                {"1": 30.0, "0": 20.0},
+                {"2": 20.0, "3": 10.0},
+                {"3": 20.0, "2": 10.0},
+            ],
+            "L": [
+                {"1": 20.0, "0": 10.0},
+                {"0": 20.0, "1": 10.0},
+                {"3": 30.0, "2": 20.0},
+                {"2": 30.0, "3": 20.0},
+            ],
+        },
+        # 我们关心其效用公平性的目标集合 A \subseteq S \cup L (Page 49:4)
+        "target_agents": {
+            "S": [0, 1, 2, 3],
+            "L": [0, 1, 2, 3],
+        },
+    }
+
+
+def generate_layered_many_to_many_instance(
+    inst_id: str,
+    description: str,
+    num_gadgets: int,
+    gadget_size: int,
+    base_capacity: int,
+    chain_depth: int,
+    target_mode: str,
+    utility_type: str,
+    seed: int,
+    expected_opt_diff: float,
+    expected_opt_ratio: float,
+) -> Dict[str, Any]:
+    """
+    通用“多对多 (Many-to-Many)”测试题构造器：
+    为什么不用纯随机数生成偏好？
+      因为纯随机偏好下，学生最优匹配 M_0 往往直接等于最差匹配 M_z（只有 1 个稳定匹配，0 个旋转），
+      那样算法第 1 步就结束了，根本测不到论文里的旋转图和滑动窗口！
+    这里采用“分层冲突簇 (Layered Rotation Gadgets)”构造法：
+      - 让每个学生和实验室都有容量 q = base_capacity (>= 2，真正的多对多)。
+      - 每个人有 (q - 1) 个双方互选的“保底搭档”，外加 (chain_depth + 1) 个“竞争搭档”。
+      - 在竞争搭档上，学生和实验室的偏好方向正好相反，从而保证能产生一条长度为 chain_depth 的旋转链！
+    """
+    rng = random.Random(seed)
+    m = gadget_size
+    num_s = num_gadgets * m
+    num_l = num_gadgets * m
+
+    cap_s = [base_capacity] * num_s
+    cap_l = [base_capacity] * num_l
+
+    pref_s: List[List[int]] = [[] for _ in range(num_s)]
+    pref_l_core: List[List[int]] = [[] for _ in range(num_l)]
+    pref_l_contested: List[List[int]] = [[] for _ in range(num_l)]
+
+    for g in range(num_gadgets):
+        base = g * m
+        contested_offsets = [0] + [base_capacity + d for d in range(chain_depth)]
+
+        for k in range(m):
+            s = base + k
+            # 1. 前 (q - 1) 个保底搭档
+            core_labs = [base + ((k + c) % m) for c in range(1, base_capacity)]
+            # 2. 后 (chain_depth + 1) 个存在偏好冲突的竞争搭档
+            contested_labs = [base + ((k + off) % m) for off in contested_offsets]
+            pref_s[s] = core_labs + contested_labs
+
+            for l in core_labs:
+                pref_l_core[l].append(s)
+
+        for j in range(m):
+            l = base + j
+            # 实验室对竞争学生的偏好顺序与学生完全相反，从而触发多步旋转消除
+            for off in reversed(contested_offsets):
+                s_cand = base + ((j - off) % m)
+                pref_l_contested[l].append(s_cand)
+
+    pref_l: List[List[int]] = [
+        pref_l_core[l] + pref_l_contested[l] for l in range(num_l)
+    ]
+
+    # 生成严格递减的正权重 w_a(x) > 0，满足论文 Page 49:4 的一致性条件 (*)
+    weights_s: List[Dict[str, float]] = []
+    for s in range(num_s):
+        g = s // m
+        k = s % m
+        w_dict: Dict[str, float] = {}
+        if g % 2 == 0:
+            curr_val = round(95.0 + k * 3.5 + rng.uniform(0.0, 4.0), 2)
+            step_size = 14.0
+        else:
+            curr_val = round(52.0 + k * 2.0 + rng.uniform(0.0, 3.0), 2)
+            step_size = 5.5
+
+        for idx, l in enumerate(pref_s[s]):
+            w_dict[str(l)] = round(max(4.0, curr_val), 2)
+            if idx < base_capacity - 1:
+                curr_val -= round(rng.uniform(2.0, 4.0), 2)
+            else:
+                curr_val -= round(step_size + rng.uniform(0.5, 2.5), 2)
+        weights_s.append(w_dict)
+
+    weights_l: List[Dict[str, float]] = []
+    for l in range(num_l):
+        g = l // m
+        j = l % m
+        w_dict: Dict[str, float] = {}
+        if g % 2 == 0:
+            curr_val = round(58.0 + j * 2.5 + rng.uniform(0.0, 3.0), 2)
+            step_size = 6.0
+        else:
+            curr_val = round(92.0 + j * 3.0 + rng.uniform(0.0, 4.0), 2)
+            step_size = 13.5
+
+        for idx, s in enumerate(pref_l[l]):
+            w_dict[str(s)] = round(max(4.0, curr_val), 2)
+            if idx < base_capacity - 1:
+                curr_val -= round(rng.uniform(2.0, 4.0), 2)
+            else:
+                curr_val -= round(step_size + rng.uniform(0.5, 2.5), 2)
+        weights_l.append(w_dict)
+
+    # 设置目标关注集合 A
+    if target_mode == "L_only":
+        target_agents = {"S": [], "L": list(range(num_l))}
+    elif target_mode == "S_only":
+        target_agents = {"S": list(range(num_s)), "L": []}
+    elif target_mode == "both_all":
+        target_agents = {"S": list(range(num_s)), "L": list(range(num_l))}
+    elif target_mode == "both_subset":
+        target_agents = {
+            "S": [s for s in range(num_s) if s % 2 == 0],
+            "L": [l for l in range(num_l) if l % 2 == 0],
+        }
+    else:
+        raise ValueError(f"Unknown target_mode: {target_mode}")
+
+    return {
+        "metadata": {
+            "id": inst_id,
+            "description": description,
+            "num_students": num_s,
+            "num_labs": num_l,
+            "utility_type": utility_type,
+            "expected_opt_diff": expected_opt_diff,
+            "expected_opt_ratio": expected_opt_ratio,
+        },
+        "capacities": {"S": cap_s, "L": cap_l},
+        "preferences": {"S": pref_s, "L": pref_l},
+        "weights": {"S": weights_s, "L": weights_l},
+        "target_agents": target_agents,
+    }
+
+
+def generate_benchmark_suite() -> Dict[str, Any]:
+    """生成全套 6 道测试题（从 4x4 到 36x36）"""
+    instances = [
+        # 第 1 题：论文附录 Example 20 原题 (4x4)
+        build_instance_1_paper_example_20(),
+
+        # 第 2 题：微型多对多测试题 (8x8, 容量 q=2, 包含 6 个旋转、25 个稳定匹配)
+        generate_layered_many_to_many_instance(
+            inst_id="inst_02_many_to_many_chains_n8_q2",
+            description="微型多对多算例 (8x8, 容量 q=2, A = S U L, 总和效用, 含 6 个旋转与 25 个稳定匹配)",
+            num_gadgets=2,
+            gadget_size=4,
+            base_capacity=2,
+            chain_depth=2,
+            target_mode="both_all",
+            utility_type="total",
+            seed=202,
+            expected_opt_diff=78.95,
+            expected_opt_ratio=1.74361872,
+        ),
+
+        # 第 3 题：单侧目标集测试题 (12x12, 容量 q=2, A = L, 对应论文 Section 5.2 次模函数特例)
+        generate_layered_many_to_many_instance(
+            inst_id="inst_03_single_side_labs_n12_q2_avg",
+            description="单侧目标集算例 (12x12, 容量 q=2, 仅关注实验室 A = L, 均值效用, 对应论文 Section 5.2)",
+            num_gadgets=3,
+            gadget_size=4,
+            base_capacity=2,
+            chain_depth=2,
+            target_mode="L_only",
+            utility_type="average",
+            seed=303,
+            expected_opt_diff=29.0,
+            expected_opt_ratio=1.49700086,
+        ),
+
+        # 第 4 题：中型深层旋转链测试题 (18x18, 容量 q=3, A = S U L, 包含 15 个旋转、1000 个稳定匹配)
+        generate_layered_many_to_many_instance(
+            inst_id="inst_04_mixed_side_deep_chains_n18_q3_total",
+            description="中型深层旋转链算例 (18x18, 容量 q=3, A = S U L, 总和效用, 含 15 个旋转与 1000 个稳定匹配)",
+            num_gadgets=3,
+            gadget_size=6,
+            base_capacity=3,
+            chain_depth=3,
+            target_mode="both_all",
+            utility_type="total",
+            seed=404,
+            expected_opt_diff=135.51,
+            expected_opt_ratio=1.86125588,
+        ),
+
+        # 第 5 题：部分关注子集测试题 (24x24, 容量 q=3, A 为 S U L 的偶数编号子集, 均值效用)
+        generate_layered_many_to_many_instance(
+            inst_id="inst_05_partial_target_n24_q3_avg",
+            description="部分关注集合算例 (24x24, 容量 q=3, A 为 S U L 的子集, 均值效用, 含 16 个旋转与 4096 个稳定匹配)",
+            num_gadgets=4,
+            gadget_size=6,
+            base_capacity=3,
+            chain_depth=2,
+            target_mode="both_subset",
+            utility_type="average",
+            seed=505,
+            expected_opt_diff=48.43,
+            expected_opt_ratio=1.97067076,
+        ),
+
+        # 第 6 题：大型压力测试题 (36x36, 容量 q=3, A = S U L, 包含 24 个旋转)
+        generate_layered_many_to_many_instance(
+            inst_id="inst_06_large_stress_n36_q3_total",
+            description="大型多对多压测算例 (36x36, 容量 q=3, A = S U L, 总和效用, 含 24 个旋转)",
+            num_gadgets=6,
+            gadget_size=6,
+            base_capacity=3,
+            chain_depth=2,
+            target_mode="both_all",
+            utility_type="total",
+            seed=606,
+            expected_opt_diff=161.68,
+            expected_opt_ratio=2.07657478,
+        ),
+    ]
+
+    return {
+        "benchmark_suite": "Stable Matchings with Minimum Utility Gap (ISAAC 2026) - Benchmark Dataset",
+        "num_instances": len(instances),
+        "instances": instances,
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="生成多对多稳定匹配测试集 JSON 文件")
+    parser.add_argument(
+        "--output",
+        type=str,
+        default="benchmark_instances.json",
+        help="输出的 JSON 文件名 (默认: benchmark_instances.json)",
+    )
+    parser.add_argument(
+        "--custom-gadgets",
+        type=int,
+        default=None,
+        help="可选：输入正整数 G，额外生成一道 (6*G) x (6*G) 规模的自定义大算例",
+    )
+    args = parser.parse_args()
+
+    if args.custom_gadgets is not None:
+        g = max(1, args.custom_gadgets)
+        inst = generate_layered_many_to_many_instance(
+            inst_id=f"custom_g{g}_n{g*6}_q3",
+            description=f"自定义生成的大规模多对多算例 ({g*6}x{g*6}, 容量 q=3)",
+            num_gadgets=g,
+            gadget_size=6,
+            base_capacity=3,
+            chain_depth=2,
+            target_mode="both_all",
+            utility_type="total",
+            seed=42,
+            expected_opt_diff=-1.0,
+            expected_opt_ratio=-1.0,
+        )
+        suite = {"benchmark_suite": "Custom Instance", "num_instances": 1, "instances": [inst]}
+    else:
+        suite = generate_benchmark_suite()
+
+    with open(args.output, "w", encoding="utf-8") as f:
+        json.dump(suite, f, indent=2, ensure_ascii=False)
+
+    print(f"[make_data.py] 成功生成 {len(suite['instances'])} 道测试题，已保存至: {args.output}")
+    for idx, inst in enumerate(suite["instances"], 1):
+        meta = inst["metadata"]
+        print(f"  题目 {idx}: {meta['id']} ({meta['num_students']}x{meta['num_labs']}) — {meta['description']}")
+
+
+if __name__ == "__main__":
+    main()
